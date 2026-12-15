@@ -111,5 +111,5 @@ def test_data_delivered_sheet():
 def test_data_origin_sheet_no_origins():
     from pricing import data_sheet
     rows = data_sheet.build_data_origin(_inputs([_cust()]))   # fixture has no origin_prices
-    assert rows[0] == ["Customer ID", "Customer Name", "Customer Shire"]
-    assert rows[1] == ["C1", "Test Farmer", "TestShire"]
+    assert rows[0] == ["Customer ID"]           # Data-Origin: Customer ID only (matches VBA)
+    assert rows[1] == ["C1"]

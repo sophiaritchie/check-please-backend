@@ -119,17 +119,17 @@ def origin_detail(cust, commodity, origin_prices, origin_distances, matrix,
             best = delivered
             best_origin = origin
     if best is not None:
-        return (int(round(best + brokerage)), best_origin)
+        return (best + brokerage, best_origin)   # UNROUNDED (the Data-Origin sheet shows the float)
     return ("POA", "") if any_poa else (None, "")
 
 
 def origin_value(cust, commodity, origin_prices, origin_distances, matrix,
                  freight_adj_by_shire, brokerage: float = 0.0):
     """Lowest delivered-in price for an origin commodity, or "POA", or None.
-    Price-only view used by the text sheet. See `origin_detail`."""
+    Price-only (ROUNDED) view used by the text sheet. See `origin_detail`."""
     price, _origin = origin_detail(cust, commodity, origin_prices, origin_distances, matrix,
                                    freight_adj_by_shire, brokerage)
-    return price
+    return int(round(price)) if isinstance(price, (int, float)) else price
 
 
 def _line(grade: str, price: Optional[int], poa: bool) -> PriceLine:

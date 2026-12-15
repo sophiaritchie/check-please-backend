@@ -63,15 +63,23 @@ def build_data_delivered(inputs, errors: Optional[list] = None) -> List[list]:
 
 
 def build_data_origin(inputs, brokerage: float = 0.0, errors: Optional[list] = None) -> List[list]:
-    """Rows for the Data-Origin sheet (header first), on the live origin model."""
+    """Rows for the Data-Origin sheet (header first), on the live origin model.
+
+    Layout matches the VBA Data-Origin sheet: leading column is "Customer ID" only (no
+    name/shire), then [commodity, "Origin"] per origin commodity, for EVERY customer ×
+    EVERY commodity (no buy/sell filter). The price is the UNROUNDED delivered-in value
+    (the VBA wrote the float), or "POA" / blank. Because this uses the LIVE Fixed Grade
+    Origin Prices (not the VBA's retired origin sheet), values and commodity order can
+    differ from the legacy Data-Origin xlsx — that is intended.
+    """
     coms = origin_commodity_order(inputs.origin_prices)
-    header = ["Customer ID", "Customer Name", "Customer Shire"]
+    header = ["Customer ID"]
     for com in coms:
         header += [com, "Origin"]
     rows: List[list] = [header]
     for c in inputs.customers:
         try:
-            row = [c.customer_id, c.name, c.shire]
+            row = [c.customer_id]
             for com in coms:
                 price, origin = origin_detail(c, com, inputs.origin_prices, inputs.origin_distances,
                                               inputs.matrix, inputs.freight_adj, brokerage)
