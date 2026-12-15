@@ -72,11 +72,24 @@ def build_customer(inputs: GrainInputs, cust: GrainCustomer,
 
 
 def build_all(inputs: GrainInputs, prev: Optional[PriceSnapshot] = None,
-              run_date: str = "") -> List[CustomerText]:
-    """Every customer's text block, in text-sheet order."""
+              run_date: str = "", errors: Optional[list] = None) -> List[CustomerText]:
+    """Every customer's text block, in text-sheet order.
+
+    Per-customer error isolation: a customer that fails to build (missing shire/distance
+    row, absent grade, bad DNL, zero shire price) is SKIPPED rather than aborting the whole
+    run, so one bad record among 600+ can't 500 a full generation. Pass `errors` (a list) to
+    collect {customer_id, name, error} for each skipped customer; omit it to just skip.
+    """
     prev = prev or {}
-    return [build_customer(inputs, c, prev.get(c.customer_id), run_date)
-            for c in inputs.customers]
+    out: List[CustomerText] = []
+    for c in inputs.customers:
+        try:
+            out.append(build_customer(inputs, c, prev.get(c.customer_id), run_date))
+        except Exception as e:  # noqa: BLE001 - isolate one bad record, keep the run going
+            if errors is not None:
+                errors.append({"customer_id": c.customer_id, "name": c.name,
+                               "error": f"{type(e).__name__}: {e}"})
+    return out
 
 
 def build_one(inputs: GrainInputs, customer_id: str,

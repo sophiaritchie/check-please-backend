@@ -59,6 +59,10 @@ class BaseStore:
                        items: List[dict]) -> int:  # pragma: no cover
         raise NotImplementedError
 
+    def load_generated(self, run_id: str, channel: str) -> List[dict]:  # pragma: no cover
+        """Read back a run's generated rows (for the separate delivery step). Read-only."""
+        raise NotImplementedError
+
     def load_prev_snapshot(self, d: Optional[date] = None) -> PriceSnapshot:
         y, w = iso_year_week(d)
         return self.load_snapshot(*prev_year_week(y, w))
@@ -86,6 +90,10 @@ class LocalJsonStore(BaseStore):
         (self.root / f"generated_{run_id}_{channel}.json").write_text(json.dumps(items))
         return len(items)
 
+    def load_generated(self, run_id: str, channel: str) -> List[dict]:
+        p = self.root / f"generated_{run_id}_{channel}.json"
+        return json.loads(p.read_text()) if p.exists() else []
+
 
 class SupabaseStore(BaseStore):
     """Supabase-backed store. Lazily imports `supabase` so the module loads without it."""
@@ -93,7 +101,7 @@ class SupabaseStore(BaseStore):
     def __init__(self, url: Optional[str] = None, key: Optional[str] = None):
         from supabase import create_client  # lazy
         url = url or os.environ["SUPABASE_URL"]
-        key = key or os.environ["SUPABASE_SERVICE_KEY"]
+        key = key or service_role_key()
         self.client = create_client(url, key)
 
     def load_snapshot(self, year: int, week: int) -> PriceSnapshot:
@@ -118,9 +126,23 @@ class SupabaseStore(BaseStore):
             self.client.table(GENERATED_TABLE).upsert(rows[i:i + 500]).execute()
         return len(rows)
 
+    def load_generated(self, run_id: str, channel: str) -> List[dict]:
+        return (self.client.table(GENERATED_TABLE).select("*")
+                .eq("run_id", run_id).eq("channel", channel).execute().data or [])
+
+
+def service_role_key() -> Optional[str]:
+    """The Supabase service-role key, under whichever name is set.
+
+    The rest of this repo (and .env) uses SUPABASE_SERVICE_ROLE_KEY; accept that first,
+    and the shorter SUPABASE_SERVICE_KEY as a fallback. Reading only the short name was a
+    bug — with just the conventional name set, the store silently fell back to local JSON.
+    """
+    return os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
+
 
 def get_store() -> BaseStore:
-    """SupabaseStore when SUPABASE_URL is set, else the local JSON fallback."""
-    if os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_KEY"):
+    """SupabaseStore when SUPABASE_URL + a service-role key are set, else local JSON."""
+    if os.getenv("SUPABASE_URL") and service_role_key():
         return SupabaseStore()
     return LocalJsonStore()

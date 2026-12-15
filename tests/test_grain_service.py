@@ -87,3 +87,29 @@ def test_store_has_no_send_path():
     # the store persists; it must never expose a delivery method
     for bad in ("send", "deliver", "enqueue", "queue"):
         assert not hasattr(LocalJsonStore, bad)
+
+
+def test_build_all_isolates_bad_customer():
+    good = _cust()
+    bad = _cust(customer_id="C2", sf_id="SF2", shire="NoSuchShire")  # no matrix point
+    errs = []
+    texts = svc.build_all(_inputs([good, bad]), errors=errs)
+    assert [t.sf_id for t in texts] == ["SF1"]            # bad one skipped, run survives
+    assert errs and errs[0]["customer_id"] == "C2"
+
+
+def test_data_delivered_sheet():
+    from pricing import data_sheet
+    rows = data_sheet.build_data_delivered(_inputs([_cust()]))
+    assert rows[0] == ["Customer ID", "Customer Name", "Customer Shire",
+                       "Wheat - SFW1", "Selling Shire"]
+    assert rows[1] == ["C1", "Test Farmer", "TestShire", 304, ""]   # BUY: price, no sell shire
+    csv_text = data_sheet.rows_to_csv(rows)
+    assert csv_text.endswith("\r\n") and "Wheat - SFW1" in csv_text
+
+
+def test_data_origin_sheet_no_origins():
+    from pricing import data_sheet
+    rows = data_sheet.build_data_origin(_inputs([_cust()]))   # fixture has no origin_prices
+    assert rows[0] == ["Customer ID", "Customer Name", "Customer Shire"]
+    assert rows[1] == ["C1", "Test Farmer", "TestShire"]

@@ -32,12 +32,15 @@ POA_BUY_SIDE = {"POA BOTH", "SHOW - SELLERS"}   # delivered/buy section shows PO
 COTW_SELL = {"SELLERS", "BOTH"}                 # grade is a Current-Opportunity sell
 
 
-def delivered_value(cust, grade, matrix, delivered_distances) -> Tuple[Optional[int], str]:
-    """Return (value, side) for one customer×grade from the delivered matrix.
+def delivered_detail(cust, grade, matrix, delivered_distances
+                     ) -> Tuple[str, Optional[int], str]:
+    """Return (side, value, selling_shire) for one customer×grade from the delivered matrix.
 
-    `side` is BUY / SELL / SKIP (SKIP -> value None). For SELL, value is None when the
-    best net-back rounds to 0 (the VBA leaves the cell blank). Ported from
-    `Create_Delivered_Text_Data`.
+    `side` is BUY / SELL / SKIP (SKIP -> value None). For SELL, value is None when the best
+    net-back rounds to 0 (the VBA leaves the cell blank) and `selling_shire` is the winning
+    point (blank for BUY/SKIP/blank). This is the per-grade detail the Data-Delivered QA
+    sheet needs; `delivered_value` is the (value, side) view the text sheet uses.
+    Ported from `Create_Delivered_Text_Data`.
     """
     point = matrix.get(cust.shire)
     if point is None:
@@ -48,7 +51,7 @@ def delivered_value(cust, grade, matrix, delivered_distances) -> Tuple[Optional[
 
     side = resolve_side(grade in cust.buy, grade in cust.sell, grade in cust.var_sell)
     if side == "SKIP":
-        return (None, "SKIP")
+        return ("SKIP", None, "")
     if cell.price in (None, 0):
         raise ValueError(f"no shire price for {cust.shire}_{grade}")
 
@@ -57,7 +60,7 @@ def delivered_value(cust, grade, matrix, delivered_distances) -> Tuple[Optional[
         if dnl_val is None:
             raise ValueError(f"no DNL direction {cell.dnl_dir!r} for customer {cust.customer_id}")
         add = directional_freight_add(dnl_val, cell.dnl_adj, point.control_rate, cell.freight_adj)
-        return (int(round(cell.price + add + cell.buy_brokerage)), "BUY")
+        return ("BUY", int(round(cell.price + add + cell.buy_brokerage)), "")
 
     # SELL: best net-back over every point that is an active market for this grade.
     netbacks: List[Tuple[str, float]] = []
@@ -70,27 +73,37 @@ def delivered_value(cust, grade, matrix, delivered_distances) -> Tuple[Optional[
             continue  # VBA errors; we skip (incomplete distance sheet) and note upstream
         freight = banded_freight(dist, list(p.bands), cell.freight_adj)  # customer's freight_adj
         netbacks.append((p.shire, pc.price - freight))
-    value, _shire = best_selling_point(netbacks, cell.sell_brokerage)
-    return (value, "SELL")
+    value, shire = best_selling_point(netbacks, cell.sell_brokerage)
+    return ("SELL", value, shire or "")
 
 
-def origin_value(cust, commodity, origin_prices, origin_distances, matrix,
-                 freight_adj_by_shire, brokerage: float = 0.0):
-    """Lowest delivered-in price for an origin commodity, or "POA", or None.
+def delivered_value(cust, grade, matrix, delivered_distances) -> Tuple[Optional[int], str]:
+    """(value, side) view used by the text sheet. See `delivered_detail`."""
+    side, value, _shire = delivered_detail(cust, grade, matrix, delivered_distances)
+    return (value, side)
+
+
+def origin_detail(cust, commodity, origin_prices, origin_distances, matrix,
+                  freight_adj_by_shire, brokerage: float = 0.0
+                  ) -> Tuple[object, str]:
+    """Return (price|"POA"|None, origin) for an origin commodity.
 
     delivered = origin ex-farm price + banded_freight(origin->customer, customer-shire
     bands, per-shire×commodity freight adj); cheapest active origin wins, + brokerage.
-    POA when the only active sources are POA-marked (the live form of VBA MOP/SOP=POA).
+    `origin` is the winning source (blank for POA/None). POA when the only active sources
+    are POA-marked (the live form of VBA MOP/SOP=POA). This is the per-commodity detail the
+    Data-Origin QA sheet needs; `origin_value` is the price-only view the text sheet uses.
     Ported from `Create_Origin_Text_Data` against the live Fixed Grade Origin Prices.
     """
     og = origin_prices.get(commodity)
     if og is None:
-        return None
+        return (None, "")
     point = matrix.get(cust.shire)
     bands = list(point.bands) if point else []
     fadj = freight_adj_by_shire.get(cust.shire, {}).get(commodity, 1.0)
     dists = origin_distances.get(cust.customer_id, {})
     best: Optional[float] = None
+    best_origin = ""
     any_poa = False
     for origin, cell in og.cells.items():
         if not cell.active:
@@ -104,9 +117,19 @@ def origin_value(cust, commodity, origin_prices, origin_distances, matrix,
         delivered = cell.price + banded_freight(dist, bands, fadj)
         if best is None or delivered < best:
             best = delivered
+            best_origin = origin
     if best is not None:
-        return int(round(best + brokerage))
-    return "POA" if any_poa else None
+        return (int(round(best + brokerage)), best_origin)
+    return ("POA", "") if any_poa else (None, "")
+
+
+def origin_value(cust, commodity, origin_prices, origin_distances, matrix,
+                 freight_adj_by_shire, brokerage: float = 0.0):
+    """Lowest delivered-in price for an origin commodity, or "POA", or None.
+    Price-only view used by the text sheet. See `origin_detail`."""
+    price, _origin = origin_detail(cust, commodity, origin_prices, origin_distances, matrix,
+                                   freight_adj_by_shire, brokerage)
+    return price
 
 
 def _line(grade: str, price: Optional[int], poa: bool) -> PriceLine:

@@ -27,9 +27,10 @@ import os
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
+from pricing import data_sheet
 from pricing import grain_service as svc
 from pricing import grain_store
 
@@ -38,8 +39,19 @@ app = FastAPI(title="Check Please — Grain Pricing API", version="1.0")
 # This service never delivers. Generation only; sending is the edge functions' job.
 SENDS_MESSAGES = False
 REAL_RUN_ENV = "GRAIN_ALLOW_REAL_RUN"
+API_KEY_ENV = "GRAIN_API_KEY"
 
 CHANNELS = {"text", "email"}
+
+
+def require_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
+    """Shared-secret gate on every endpoint. When GRAIN_API_KEY is set (always, once
+    deployed — the Modal URL is public), callers must send a matching `X-API-Key` header;
+    reuse the repo's Bearer-from-ScriptProperties pattern on the Apps Script side. When the
+    env var is unset (local dev / tests) the gate is open. DEPLOY MUST SET GRAIN_API_KEY."""
+    expected = os.getenv(API_KEY_ENV)
+    if expected and x_api_key != expected:
+        raise HTTPException(401, "missing or invalid X-API-Key")
 
 # --- lazily-cached inputs (loading every sheet per request is expensive) ----
 _INPUTS: Optional[svc.GrainInputs] = None
@@ -91,6 +103,7 @@ class DryRunResponse(BaseModel):
     customer_count: int
     price_line_count: int
     prices: dict                     # {customer_id: {grade: price}}
+    failed: list = []                # [{customer_id, name, error}] — customers skipped
     text_sheet: Optional[str] = None  # full rendered sheet (text channel only) to eyeball
 
 
@@ -101,6 +114,14 @@ class RunResponse(BaseModel):
     customer_count: int
     snapshot_rows_saved: int
     generated_rows_saved: int
+    failed: list = []                # [{customer_id, name, error}] — customers skipped
+
+
+class DataSheetsResponse(BaseModel):
+    customer_count: int
+    data_delivered_csv: str          # per customer x grade: price + Selling Shire
+    data_origin_csv: str             # per customer x origin commodity: price + Origin
+    failed: list = []
 
 
 # --- endpoints --------------------------------------------------------------
@@ -111,7 +132,7 @@ def health():
             "real_run_enabled": os.getenv(REAL_RUN_ENV) == "1"}
 
 
-@app.post("/regenerate", response_model=RegenerateResponse)
+@app.post("/regenerate", response_model=RegenerateResponse, dependencies=[Depends(require_api_key)])
 def regenerate(req: RegenerateRequest):
     """Regenerate one customer's text/email content. Returns the content; does not send."""
     _check_channel(req.channel)
@@ -126,24 +147,41 @@ def regenerate(req: RegenerateRequest):
                               prices=svc.prices_of(ct), content=_content(ct, req.channel))
 
 
-@app.post("/generate/all/dry-run", response_model=DryRunResponse)
+@app.post("/generate/all/dry-run", response_model=DryRunResponse, dependencies=[Depends(require_api_key)])
 def generate_all_dry_run(req: GenerateRequest):
     """Compute every customer's prices from the pricing DB and return them to check.
     Never persists, never sends."""
     _check_channel(req.channel)
     inputs = get_inputs(refresh=req.refresh_inputs)
     prev = grain_store.get_store().load_prev_snapshot()
-    texts = svc.build_all(inputs, prev, svc.default_run_date())
+    errors: list = []
+    texts = svc.build_all(inputs, prev, svc.default_run_date(), errors=errors)
     prices = svc.snapshot(texts, inputs)
     line_count = sum(len(v) for v in prices.values())
     return DryRunResponse(
         channel=req.channel, customer_count=len(texts), price_line_count=line_count,
-        prices=prices,
+        prices=prices, failed=errors,
         text_sheet=svc.render_text(texts) if req.channel == "text" else None,
     )
 
 
-@app.post("/generate/all/run", response_model=RunResponse)
+@app.post("/generate/data-sheets", response_model=DataSheetsResponse, dependencies=[Depends(require_api_key)])
+def generate_data_sheets(req: GenerateRequest):
+    """Broker QA artifacts — Data-Delivered + Data-Origin as CSV, the two review sheets (plus
+    the text sheet) uploaded to Drive each week. Computes only; never persists, never sends."""
+    inputs = get_inputs(refresh=req.refresh_inputs)
+    errs: list = []
+    dd = data_sheet.build_data_delivered(inputs, errors=errs)
+    do = data_sheet.build_data_origin(inputs, errors=errs)
+    return DataSheetsResponse(
+        customer_count=len(inputs.customers),
+        data_delivered_csv=data_sheet.rows_to_csv(dd),
+        data_origin_csv=data_sheet.rows_to_csv(do),
+        failed=errs,
+    )
+
+
+@app.post("/generate/all/run", response_model=RunResponse, dependencies=[Depends(require_api_key)])
 def generate_all_run(req: GenerateRequest):
     """Real run: compute every customer, persist the weekly price snapshot and generated
     content. GATED by env %s == "1". Never sends.""" % REAL_RUN_ENV
@@ -154,7 +192,8 @@ def generate_all_run(req: GenerateRequest):
     inputs = get_inputs(refresh=req.refresh_inputs)
     store = grain_store.get_store()
     prev = store.load_prev_snapshot()
-    texts = svc.build_all(inputs, prev, svc.default_run_date())
+    errors: list = []
+    texts = svc.build_all(inputs, prev, svc.default_run_date(), errors=errors)
 
     prices = svc.snapshot(texts, inputs)
     year, week = grain_store.iso_year_week()
@@ -169,4 +208,5 @@ def generate_all_run(req: GenerateRequest):
     gen_rows = store.save_generated(run_id, req.channel, items)
 
     return RunResponse(channel=req.channel, run_id=run_id, customer_count=len(texts),
-                       snapshot_rows_saved=snap_rows, generated_rows_saved=gen_rows)
+                       snapshot_rows_saved=snap_rows, generated_rows_saved=gen_rows,
+                       failed=errors)
