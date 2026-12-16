@@ -3,3 +3,4 @@ python-dotenv
 pygsheets
 fastapi
 pydantic
+google-api-python-client

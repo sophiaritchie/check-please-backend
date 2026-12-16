@@ -18,9 +18,22 @@ before anything is sent. The engine reproduces all three:
    winning **Origin** (or POA). `data_sheet.build_data_origin`, on the *live* Fixed Grade
    Origin Prices (not the VBA's retired hand-copied origin sheet).
 
-Byte-parity of the two data sheets is unverified — no golden data-sheet sample is in the
-repo. Columns + arithmetic follow the VBA / the validated engine; **one sample from the
-Drive folder would let the exact layout be pinned.** Output is CSV.
+Data-Delivered is validated against the week-50 golden xlsx (`Data-Delivered-2026-Week50`,
+in `~/Documents/Grains/Text Data`): **100% of priced cells match**, aligned by grade name,
+including the Selling Shire column. Data-Origin matches the VBA layout (leading `Customer
+ID` only; unrounded delivered-in values) but draws on the *live* Fixed Grade Origin Prices,
+so its numbers/commodity order intentionally differ from the legacy xlsx. Output is CSV.
+
+### Upload to Drive
+`scripts/upload_artifacts.py` writes the 3 CSVs and uploads them to the broker review folder:
+```
+python scripts/upload_artifacts.py                              # dry run -> ./artifacts, no upload
+python scripts/upload_artifacts.py --folder-id <id> --commit    # upload to Drive
+```
+Upload runs as the **service account** (not you), so the target folder must be **shared as
+writer with that service account**. Default folder id is baked in (override with
+`--folder-id` or `GRAIN_DRIVE_FOLDER_ID`). The Google client is lazy-imported, so the dry
+run works without `google-api-python-client`.
 
 ## Layout
 
@@ -34,6 +47,7 @@ Drive folder would let the exact layout be pinned.** Output is CSV.
 | `pricing/grain_store.py` | Price-snapshot + generated-content persistence (Supabase, or local-JSON dev fallback). |
 | `grain_api.py` | FastAPI app (endpoints below), shared-secret auth. |
 | `grain_modal.py` | Modal ASGI deploy scaffold (not deployed). |
+| `scripts/upload_artifacts.py` | Generate the 3 CSV artifacts and upload them to the Drive review folder (dry-run default). |
 | `scripts/seed_snapshot.py` | Seed last week's prices from a text sheet so the first run shows diffs (dry-run default). |
 | `scripts/promote_generated.py` | The one bridge: `grain_generated` → `messages` (dry-run default). |
 | `scripts/validate_grain_engine.py` | Compare engine output to the week-50 golden by CRM id. |
