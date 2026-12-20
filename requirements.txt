@@ -4,3 +4,4 @@ pygsheets
 fastapi
 pydantic
 google-api-python-client
+openpyxl

@@ -13,3 +13,6 @@ __pycache__/
 
 # Golden text sheet holds customer PII — keep local only
 TextSheet-*.csv
+
+# Weekly grain run outputs hold customer PII
+runs/
