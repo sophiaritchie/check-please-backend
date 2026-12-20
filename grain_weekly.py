@@ -241,14 +241,12 @@ def dry_run(args):
     n = names(tag)
     print(f"== Grain DRY RUN {tag} — builds files only, queues/sends nothing ==")
 
-    drive = None
-    if not args.no_upload:
-        drive = Drive(args.folder_id)
-        root_name = drive.check_folder()
-        drive.use_week(year, week, create=True)
-        print(f"Drive folder: {root_name} / {week_folder_name(year, week)}")
-        if drive.find(n["sent"]):
-            print(f"NOTE: {n['sent']} exists — {tag} was already sent. Re-generating review files anyway.")
+    drive = Drive(args.folder_id)           # always read Drive (last week's prices)
+    root_name = drive.check_folder()
+    drive.use_week(year, week, create=not args.no_upload)
+    print(f"Drive folder: {root_name} / {week_folder_name(year, week)}")
+    if drive.find(n["sent"]):
+        print(f"NOTE: {n['sent']} exists — {tag} was already sent. Re-generating review files anyway.")
 
     print("Loading live sheets ...")
     inputs = svc.load_inputs()
@@ -290,7 +288,7 @@ def dry_run(args):
             print(f"  - {e['customer_id']} {e.get('name','')}: {e['error']}")
     print(f"Saved locally: {out}")
 
-    if drive is None:
+    if args.no_upload:
         print("\n--no-upload: nothing put in Drive.")
         return
     print("\nUploading to Drive ...")

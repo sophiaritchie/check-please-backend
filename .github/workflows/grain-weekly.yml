@@ -1,0 +1,85 @@
+# Weekly grain run on Modal (replaces the Excel workbook). See WEEKLY_GRAIN_RUN.md.
+#
+# - Push to main / convert-lead-to-contact touching the grain code -> redeploys the Modal app.
+# - "Run workflow" button (Actions tab, works from a phone) -> deploy | dry-run | check | real-run.
+#   real-run queues REAL customer texts; it refuses unless `confirm` is e.g. 2026-Week52.
+#
+# Needs repo secrets MODAL_TOKEN_ID + MODAL_TOKEN_SECRET. All app credentials live in the
+# Modal secret `grain-weekly`, not here.
+name: grain-weekly
+
+on:
+  push:
+    branches: [main, convert-lead-to-contact]
+    paths:
+      - "grain_weekly.py"
+      - "grain_weekly_modal.py"
+      - "pricing/**"
+      - "pricing_io/**"
+      - "scripts/promote_generated.py"
+      - ".github/workflows/grain-weekly.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        options: [dry-run, check, real-run, deploy]
+        default: dry-run
+      week:
+        description: "ISO week, e.g. 52 (blank = this week, Melbourne)"
+        required: false
+      year:
+        description: "Year (blank = this year)"
+        required: false
+      text_date:
+        description: "dry-run only: date shown in texts = SEND day, e.g. 23-Dec-26 (blank = today)"
+        required: false
+      confirm:
+        description: "real-run only: type the week tag, e.g. 2026-Week52"
+        required: false
+
+concurrency:
+  group: grain-weekly
+  cancel-in-progress: false
+
+jobs:
+  grain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install modal
+
+      - name: Deploy
+        if: github.event_name == 'push' || inputs.action == 'deploy'
+        run: modal deploy grain_weekly_modal.py
+
+      - name: Run ${{ inputs.action }}
+        if: github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+        env:
+          ACTION: ${{ inputs.action }}
+          WEEK: ${{ inputs.week }}
+          YEAR: ${{ inputs.year }}
+          TEXT_DATE: ${{ inputs.text_date }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          args=()
+          [ -n "$WEEK" ] && args+=(--week "$WEEK")
+          [ -n "$YEAR" ] && args+=(--year "$YEAR")
+          case "$ACTION" in
+            dry-run)
+              [ -n "$TEXT_DATE" ] && args+=(--text-date "$TEXT_DATE")
+              modal run grain_weekly_modal.py::dry_run "${args[@]}" ;;
+            check)
+              modal run grain_weekly_modal.py::check "${args[@]}" ;;
+            real-run)
+              if [ -z "$CONFIRM" ]; then echo "real-run needs confirm, e.g. 2026-Week52"; exit 1; fi
+              modal run grain_weekly_modal.py::real_run "${args[@]}" --confirm "$CONFIRM" ;;
+          esac
