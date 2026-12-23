@@ -288,6 +288,9 @@ def dry_run(args):
             print(f"  - {e['customer_id']} {e.get('name','')}: {e['error']}")
     print(f"Saved locally: {out}")
 
+    from price_summary import print_summary
+    print_summary(files[n["text"]], f"{tag} dry run")
+
     if args.no_upload:
         print("\n--no-upload: nothing put in Drive.")
         return
@@ -359,6 +362,9 @@ def real_run(args):
           f"-> tasters go tomorrow 12pm Melbourne)")
     for e in errors[:20]:
         print(f"  skipped {e}")
+
+    from price_summary import print_summary
+    print_summary(csv_text, f"{tag} {'real run' if live else 'check'}")
 
     from supabase import create_client
     sb = create_client(os.environ["SUPABASE_URL"],

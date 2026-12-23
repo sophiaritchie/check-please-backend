@@ -72,16 +72,26 @@ jobs:
           TEXT_DATE: ${{ inputs.text_date }}
           CONFIRM: ${{ inputs.confirm }}
         run: |
+          set -o pipefail
           args=()
           [ -n "$WEEK" ] && args+=(--week "$WEEK")
           [ -n "$YEAR" ] && args+=(--year "$YEAR")
           case "$ACTION" in
             dry-run)
               [ -n "$TEXT_DATE" ] && args+=(--text-date "$TEXT_DATE")
-              modal run grain_weekly_modal.py::dry_run "${args[@]}" ;;
+              modal run grain_weekly_modal.py::dry_run "${args[@]}" 2>&1 | tee run.log ;;
             check)
-              modal run grain_weekly_modal.py::check "${args[@]}" ;;
+              modal run grain_weekly_modal.py::check "${args[@]}" 2>&1 | tee run.log ;;
             real-run)
               if [ -z "$CONFIRM" ]; then echo "real-run needs confirm, e.g. 2026-Week52"; exit 1; fi
-              modal run grain_weekly_modal.py::real_run "${args[@]}" --confirm "$CONFIRM" ;;
+              modal run grain_weekly_modal.py::real_run "${args[@]}" --confirm "$CONFIRM" 2>&1 | tee run.log ;;
           esac
+
+      # Copy the price-change summary from the log onto the run's summary page.
+      - name: Price change summary
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+        run: |
+          [ -f run.log ] || exit 0
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g; s/\r$//' run.log \
+            | sed -n '/=== PRICE CHANGE SUMMARY ===/,/=== END PRICE CHANGE SUMMARY ===/p' \
+            | sed '1d;$d' >> "$GITHUB_STEP_SUMMARY"

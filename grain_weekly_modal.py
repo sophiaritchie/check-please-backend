@@ -21,6 +21,7 @@ image = (
     .env({"GRAIN_RUNS_DIR": "/tmp/runs"})
     .add_local_python_source("pricing", "pricing_io")
     .add_local_file("grain_weekly.py", remote_path="/root/grain_weekly.py")
+    .add_local_file("price_summary.py", remote_path="/root/price_summary.py")
     .add_local_file("scripts/promote_generated.py", remote_path="/root/scripts/promote_generated.py")
 )
 
