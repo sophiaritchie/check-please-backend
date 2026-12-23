@@ -114,8 +114,11 @@ def _price_text(pl: PriceLine, basis: str) -> str:
     return f"${pl.price} " if basis == BASIS_EX_FARM else f"${pl.price}"
 
 
-def block_rows(ct: CustomerText) -> List[List[str]]:
-    """The 4-column CSV rows for one customer, ending with the separator row."""
+def block_rows(ct: CustomerText, note: Optional[str] = None) -> List[List[str]]:
+    """The 4-column CSV rows for one customer, ending with the separator row.
+
+    `note` is an optional one-off line (e.g. a Christmas message) put just above the
+    opt-out line. Without it the block is byte-for-byte the VBA format."""
     rows: List[List[str]] = []
     rows.append([HEADER_TITLE, ct.phone, ct.sf_id, ct.record_type])
 
@@ -155,19 +158,22 @@ def block_rows(ct: CustomerText) -> List[List[str]]:
     line(CONTACT_TO_ORDER)
     line(BROKERING_TEAM)
     line("")
+    if note:
+        line(note)
+        line("")
     line(OPT_OUT)
     line("")
     line(SEPARATOR)
     return rows
 
 
-def render_text_sheet(customers: List[CustomerText]) -> str:
+def render_text_sheet(customers: List[CustomerText], note: Optional[str] = None) -> str:
     """The full text-sheet CSV as a string, byte-identical to the Excel/VBA export:
     blocks separated by the 109-dash line then one blank row, CRLF endings, and **no**
     trailing newline (the file ends exactly at the last separator)."""
     all_rows: List[List[str]] = []
     for ct in customers:
-        all_rows.extend(block_rows(ct))
+        all_rows.extend(block_rows(ct, note))
         all_rows.append(["", "", "", ""])   # blank row between blocks
     if all_rows:
         all_rows.pop()                       # ...but not after the last block

@@ -119,9 +119,10 @@ def snapshot(customer_texts: List[CustomerText], inputs: GrainInputs) -> PriceSn
     return {by_sf.get(ct.sf_id, ct.sf_id): prices_of(ct) for ct in customer_texts}
 
 
-def render_text(customer_texts: List[CustomerText]) -> str:
-    """The full SMS text sheet (CRLF, no trailing newline) — byte-for-byte the VBA format."""
-    return render_text_sheet(customer_texts)
+def render_text(customer_texts: List[CustomerText], note: Optional[str] = None) -> str:
+    """The full SMS text sheet (CRLF, no trailing newline) — byte-for-byte the VBA format
+    unless `note` adds a one-off line above the opt-out."""
+    return render_text_sheet(customer_texts, note)
 
 
 def email_payload(ct: CustomerText) -> dict:

@@ -264,7 +264,7 @@ def dry_run(args):
     run_date = args.text_date or svc.default_run_date(melb_today())
     texts = svc.build_all(inputs, prev, run_date, errors=errs)
     files = {
-        n["text"]: svc.render_text(texts),
+        n["text"]: svc.render_text(texts, args.note or None),
         n["delivered"]: data_sheet.rows_to_csv(data_sheet.build_data_delivered(inputs, errors=errs)),
         n["origin"]: data_sheet.rows_to_csv(data_sheet.build_data_origin(inputs, errors=errs)),
     }
@@ -278,6 +278,8 @@ def dry_run(args):
     lines = sum(1 for ct in texts for g in ct.groups for s in g.subs for l in s.lines)
     poa = sum(1 for ct in texts for g in ct.groups for s in g.subs for l in s.lines if l.price is None)
     tasters = sum(1 for ct in texts if ct.taster)
+    if args.note:
+        print(f"Special note added to every text: {args.note}")
     print(f"\nBuilt {len(texts)} texts ({tasters} market tasters), {lines} price lines, {poa} POA, date {run_date}")
     if errs:
         seen = {}
@@ -414,6 +416,8 @@ def main(argv=None):
     d.add_argument("--no-upload", action="store_true", help="write ./runs only, skip Drive")
     d.add_argument("--text-date", help="date printed in the texts, e.g. 23-Dec-26 (default today). "
                    "Set it to the SEND day if you dry-run earlier: tasters go the day after it")
+    d.add_argument("--note", help="one-off line added above the opt-out in every text, "
+                   "e.g. a Christmas message (no commas)")
     d.add_argument("--prev-textsheet", help="last week's TextSheet (.csv/.xlsx) if not auto-found")
     r = sub.choices["run"]
     r.add_argument("--confirm", help="must equal the week tag, e.g. 2026-Week52")

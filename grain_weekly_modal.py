@@ -39,9 +39,10 @@ def _argv(cmd, week, year, extra=()):
 
 
 @app.function(image=image, secrets=secrets, timeout=1800)
-def dry_run(week: int = 0, year: int = 0, text_date: str = "", upload: bool = True):
+def dry_run(week: int = 0, year: int = 0, text_date: str = "", upload: bool = True, note: str = ""):
     import grain_weekly
-    extra = (["--text-date", text_date] if text_date else []) + ([] if upload else ["--no-upload"])
+    extra = ((["--text-date", text_date] if text_date else []) + ([] if upload else ["--no-upload"])
+             + (["--note", note] if note else []))
     grain_weekly.main(_argv("dry-run", week, year, extra))
 
 

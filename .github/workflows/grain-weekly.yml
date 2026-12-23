@@ -37,6 +37,9 @@ on:
       confirm:
         description: "real-run only: type the week tag, e.g. 2026-Week52"
         required: false
+      note:
+        description: "dry-run only: special line added to every text, above the opt-out (blank = none)"
+        required: false
 
 concurrency:
   group: grain-weekly
@@ -71,6 +74,7 @@ jobs:
           YEAR: ${{ inputs.year }}
           TEXT_DATE: ${{ inputs.text_date }}
           CONFIRM: ${{ inputs.confirm }}
+          NOTE: ${{ inputs.note }}
         run: |
           set -o pipefail
           args=()
@@ -79,6 +83,7 @@ jobs:
           case "$ACTION" in
             dry-run)
               [ -n "$TEXT_DATE" ] && args+=(--text-date "$TEXT_DATE")
+              [ -n "$NOTE" ] && args+=(--note "$NOTE")
               modal run grain_weekly_modal.py::dry_run "${args[@]}" 2>&1 | tee run.log ;;
             check)
               modal run grain_weekly_modal.py::check "${args[@]}" 2>&1 | tee run.log ;;
