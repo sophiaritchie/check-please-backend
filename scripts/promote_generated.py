@@ -79,13 +79,17 @@ def determine_priority(sf_type, text):
 
 
 def normalize_phone(phone_number):
-    phone_number = re.sub("[^0-9]", "", phone_number)
-    if phone_number == "0":
+    """Digits only, drop a leading 0 / 61, add COUNTRY_CODE. None = no usable number:
+    "0" (how Farms are stored), blank, all zeros, or nothing left after the prefix."""
+    phone_number = re.sub("[^0-9]", "", phone_number or "")
+    if not phone_number.strip("0"):          # "", "0", "00", ...
         return None
     if phone_number.startswith("0"):
         phone_number = phone_number[1:]
     if phone_number.startswith("61"):
         phone_number = phone_number[2:]
+    if not phone_number:                     # was just "61"
+        return None
     return os.getenv("COUNTRY_CODE", "") + phone_number
 
 
