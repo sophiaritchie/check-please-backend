@@ -50,6 +50,8 @@ jobs:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       PYTHONIOENCODING: utf-8
+      # The current Modal client refuses the old 2023.12 image builder default.
+      MODAL_IMAGE_BUILDER_VERSION: "2025.06"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
