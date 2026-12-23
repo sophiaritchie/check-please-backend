@@ -7,3 +7,12 @@
 .env.local
 .env.*.local
 .env
+# Python
+__pycache__/
+*.pyc
+
+# Golden text sheet holds customer PII — keep local only
+TextSheet-*.csv
+
+# Weekly grain run outputs hold customer PII
+runs/
